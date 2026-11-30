@@ -11,11 +11,15 @@ repositories {
 	// for more information about repositories.
 }
 
+base {
+	archivesName = "packguard"
+}
+
 loom {
 	splitEnvironmentSourceSets()
 
 	mods {
-		"modid" {
+		"packguard" {
 			sourceSet sourceSets.main
 			sourceSet sourceSets.client
 		}
