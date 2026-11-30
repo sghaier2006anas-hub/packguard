@@ -100,6 +100,7 @@ public final class PackScanner {
     private static Level inspectZip(Path file, long compressed, List<String> f) throws IOException {
         Level level = Level.SAFE;
         long uncompressed = 0; int entries = 0; boolean shaders = false;
+        int macJunk = 0; List<String> unusual = new ArrayList<>();
         byte[] buf = new byte[65536];
         try (ZipInputStream zin = new ZipInputStream(new BufferedInputStream(Files.newInputStream(file)))) {
             ZipEntry e;
@@ -133,10 +134,12 @@ public final class PackScanner {
                 } else if (isExecutableMagic(head, hl)) {
                     f.add("[X] Executable content disguised as ." + ext + ": " + shortName(name));
                     level = up(level, Level.DANGEROUS);
+                } else if (isMacJunk(lower)) {
+                    macJunk++; // harmless macOS zip metadata; executable checks above still apply
                 } else if (hl >= 4 && head[0] == 'P' && head[1] == 'K' && head[2] == 3 && head[3] == 4) {
                     f.add("[!] Nested archive: " + shortName(name)); level = up(level, Level.SUSPICIOUS);
                 } else if (!OK_EXT.contains(ext) && !name.endsWith("/")) {
-                    f.add("[!] Unusual file type: " + shortName(name)); level = up(level, Level.SUSPICIOUS);
+                    unusual.add(shortName(name)); level = up(level, Level.SUSPICIOUS);
                 } else if (ext.equals("png") && !(hl >= 4 && (head[0] & 0xFF) == 0x89 && head[1] == 'P' && head[2] == 'N' && head[3] == 'G')) {
                     f.add("[!] .png that is not a PNG: " + shortName(name)); level = up(level, Level.SUSPICIOUS);
                 } else if (ext.equals("ogg") && !(hl >= 4 && head[0] == 'O' && head[1] == 'g' && head[2] == 'g' && head[3] == 'S')) {
@@ -147,6 +150,11 @@ public final class PackScanner {
         } catch (ZipException ze) {
             f.add("[X] Corrupt/invalid ZIP"); return Level.DANGEROUS;
         }
+        if (!unusual.isEmpty()) {
+            f.add("[!] " + unusual.size() + " unusual file(s), e.g. "
+                    + String.join(", ", unusual.subList(0, Math.min(3, unusual.size()))));
+        }
+        if (macJunk > 0) f.add("[i] " + macJunk + " macOS metadata files (__MACOSX, harmless)");
         if (shaders) f.add("[i] Contains custom shaders (can lag/crash GPU, cannot run programs)");
         return level;
     }
@@ -157,6 +165,11 @@ public final class PackScanner {
         if (n >= 4 && (h[0] & 0xFF) == 0xCA && (h[1] & 0xFF) == 0xFE && (h[2] & 0xFF) == 0xBA && (h[3] & 0xFF) == 0xBE) return true; // Java class
         if (n >= 2 && h[0] == '#' && h[1] == '!') return true;                           // script
         return n >= 4 && h[0] == 'L' && h[1] == 0 && h[2] == 0 && h[3] == 0;             // .lnk
+    }
+
+    private static boolean isMacJunk(String lower) {
+        String base = lower.substring(lower.lastIndexOf('/') + 1);
+        return lower.startsWith("__macosx/") || base.equals(".ds_store") || base.startsWith("._");
     }
 
     private static String shortName(String s) { return s.length() > 60 ? "..." + s.substring(s.length() - 57) : s; }
