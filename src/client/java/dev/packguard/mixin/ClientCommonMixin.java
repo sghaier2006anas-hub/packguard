@@ -1,6 +1,7 @@
 package dev.packguard.mixin;
 
 import dev.packguard.PackScanner;
+import dev.packguard.ScreenUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -33,7 +34,7 @@ public abstract class ClientCommonMixin {
         final ClientCommonPacketListenerImpl self = (ClientCommonPacketListenerImpl) (Object) this;
 
         PackScanner.scan(packet.url(), packet.hash()).thenAccept(result -> mc.execute(() -> {
-            final Screen previous = mc.screen;
+            final Screen previous = ScreenUtil.get(mc);
             final boolean bad = result.level() == PackScanner.Level.DANGEROUS
                     || result.level() == PackScanner.Level.ERROR;
 
@@ -46,8 +47,8 @@ public abstract class ClientCommonMixin {
             Component msg = Component.literal(
                     (packet.required() ? "The server REQUIRES this pack.\n" : "") + result.summary());
 
-            mc.setScreen(new ConfirmScreen(accept -> {
-                mc.setScreen(previous);
+            ScreenUtil.set(mc, new ConfirmScreen(accept -> {
+                ScreenUtil.set(mc, previous);
                 if (accept) {
                     // Re-send the pack with the hash of the file we scanned: the game then
                     // rejects any swapped file (stops "clean on scan, malicious on download").
